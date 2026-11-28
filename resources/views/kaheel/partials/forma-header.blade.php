@@ -11,6 +11,30 @@
     $off = 'border-transparent text-sidebar-foreground';
     $iconBtn = 'inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium cursor-pointer transition-colors h-8 rounded-md text-xs px-2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground';
 @endphp
+<style>
+    .header-consult-btn {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        height: 2rem;
+        margin-inline-start: .25rem;
+        padding: 0 .85rem;
+        background: #f4ece4;
+        color: #3b1f1c !important;
+        font-size: .75rem;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        text-decoration: none;
+    }
+    .header-consult-btn:hover {
+        background: #e9dfd4;
+        color: #3b1f1c !important;
+    }
+    @media (min-width: 640px) {
+        .header-consult-btn { display: inline-flex; }
+    }
+</style>
 <header class="sticky top-0 z-40 bg-sidebar text-sidebar-foreground shadow-soft">
     <div class="mx-auto flex h-20 max-w-7xl items-center justify-between gap-4 px-5">
         <a dir="ltr" class="flex flex-col items-center leading-none text-sidebar-accent-foreground" aria-label="FORMA INTERIORS" href="{{ $home }}">
@@ -57,7 +81,7 @@
                     <span class="hidden sm:inline">تسجيل الدخول</span>
                 </a>
             @endif
-            <a href="{{ $nav === 'home' || $nav === 'packages' || $nav === 'projects' ? '#contact' : $home.'#contact' }}" class="ms-1 hidden h-8 items-center justify-center bg-secondary px-3 text-xs text-secondary-foreground hover:bg-secondary/80 sm:inline-flex">احجز استشارة</a>
+            <a href="{{ $home }}#contact" class="header-consult-btn" data-ar="احجز استشارة" data-en="Book a visit">احجز استشارة</a>
             <button type="button" id="public-menu-btn" class="public-menu-btn inline-flex h-9 w-9 items-center justify-center text-sidebar-foreground hover:bg-sidebar-accent lg:hidden" aria-label="القائمة" aria-expanded="false" aria-controls="public-mobile-menu">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="lucide lucide-menu" aria-hidden="true"><path d="M4 5h16"></path><path d="M4 12h16"></path><path d="M4 19h16"></path></svg>
             </button>
@@ -71,6 +95,6 @@
         <a href="{{ $home }}/projects">المشاريع</a>
         <a href="{{ $home }}/packages">الباقات</a>
         <a href="{{ $nav === 'home' || $nav === 'packages' || $nav === 'projects' ? '#contact' : $home.'#contact' }}">تواصل معنا</a>
-        <a href="{{ $nav === 'home' || $nav === 'packages' || $nav === 'projects' ? '#contact' : $home.'#contact' }}" class="public-mobile-cta">احجز استشارة</a>
+        <a href="{{ $home }}#contact" class="public-mobile-cta" data-ar="احجز استشارة" data-en="Book a visit">احجز استشارة</a>
     </nav>
 </header>

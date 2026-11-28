@@ -27,8 +27,10 @@
         </div>
         <div>
             <h2 class="mb-4 text-xs font-semibold text-accent">ساعات العمل</h2>
-            <p class="text-sm leading-7 opacity-80">الأحد – الخميس</p>
-            <p class="mt-1 text-sm leading-7 opacity-80" dir="ltr">10:00 AM – 8:00 PM</p>
+            <div class="flex flex-col gap-1">
+                <p class="text-sm leading-7 opacity-80">الأحد – الخميس</p>
+                <p class="text-sm leading-7 opacity-80" dir="ltr">10:00 AM – 8:00 PM</p>
+            </div>
         </div>
     </div>
     <div class="border-t border-sidebar-border px-5 py-10">
@@ -40,7 +42,7 @@
         </div>
         <div class="mx-auto mt-8 flex max-w-7xl flex-wrap items-center justify-between gap-3 text-xs opacity-65">
             <span>© 2026 فورما للتصميم الداخلي. جميع الحقوق محفوظة.</span>
-            <span dir="ltr">Design · Furnishing · Supply · Installation</span>
+            <span data-ar="تصميم · تأثيث · توريد · تركيب" data-en="Design · Furnishing · Supply · Installation">تصميم · تأثيث · توريد · تركيب</span>
         </div>
     </div>
 </footer>

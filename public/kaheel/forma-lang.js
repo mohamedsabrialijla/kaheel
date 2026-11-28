@@ -81,7 +81,9 @@
         "واتساب": "WhatsApp",
         "الأحد – الخميس": "Sunday – Thursday",
         "10:00 صباحاً – 8:00 مساءً": "10:00 AM – 8:00 PM",
-        "تصميم داخلي وتأثيث متكامل للوحدات السكنية والمشاريع، من الفكرة حتى التسليم.": "Complete interior design and furnishing for homes and developments, from first idea to handover."
+        "تصميم داخلي وتأثيث متكامل للوحدات السكنية والمشاريع، من الفكرة حتى التسليم.": "Complete interior design and furnishing for homes and developments, from first idea to handover.",
+        "تصميم · تأثيث · توريد · تركيب": "Design · Furnishing · Supply · Installation",
+        "احجز استشارة": "Book a visit"
     });
     function applyFormaLang(en) {
         const root = document.documentElement;
