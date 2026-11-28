@@ -27,9 +27,9 @@
         </div>
         <div>
             <h2 class="mb-4 text-xs font-semibold text-accent">ساعات العمل</h2>
-            <div class="flex flex-col gap-1">
+            <div class="flex flex-col items-start gap-1">
                 <p class="text-sm leading-7 opacity-80">الأحد – الخميس</p>
-                <p class="text-sm leading-7 opacity-80" dir="ltr">10:00 AM – 8:00 PM</p>
+                <p class="text-sm leading-7 opacity-80"><span dir="ltr">10:00 AM – 8:00 PM</span></p>
             </div>
         </div>
     </div>
