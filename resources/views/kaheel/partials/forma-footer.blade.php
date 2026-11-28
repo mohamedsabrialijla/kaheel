@@ -41,7 +41,7 @@
             </a>
         </div>
         <div class="mx-auto mt-8 flex max-w-7xl flex-wrap items-center justify-between gap-3 text-xs opacity-65">
-            <span>© 2026 فورما للتصميم الداخلي. جميع الحقوق محفوظة.</span>
+            <span data-ar="© 2026 فورما للتصميم الداخلي. جميع الحقوق محفوظة." data-en="© 2026 FORMA Interiors. All rights reserved.">© 2026 فورما للتصميم الداخلي. جميع الحقوق محفوظة.</span>
             <span data-ar="تصميم · تأثيث · توريد · تركيب" data-en="Design · Furnishing · Supply · Installation">تصميم · تأثيث · توريد · تركيب</span>
         </div>
     </div>

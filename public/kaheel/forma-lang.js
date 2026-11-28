@@ -83,6 +83,7 @@
         "10:00 صباحاً – 8:00 مساءً": "10:00 AM – 8:00 PM",
         "تصميم داخلي وتأثيث متكامل للوحدات السكنية والمشاريع، من الفكرة حتى التسليم.": "Complete interior design and furnishing for homes and developments, from first idea to handover.",
         "تصميم · تأثيث · توريد · تركيب": "Design · Furnishing · Supply · Installation",
+        "© 2026 فورما للتصميم الداخلي. جميع الحقوق محفوظة.": "© 2026 FORMA Interiors. All rights reserved.",
         "احجز استشارة": "Book a visit"
     });
     function applyFormaLang(en) {
