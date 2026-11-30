@@ -79,7 +79,7 @@
                 <div>
                     <button type="button" class="ka-btn ka-btn-ghost" @click="back">{{ t.all }}</button>
                     <h1>{{ order.number }}</h1>
-                    <p class="ka-sup-lead">{{ order.customer_name }} · {{ order.unit_no }} · {{ order.compound_name }}</p>
+                    <p class="ka-sup-lead">{{ order.customer_name }} · {{ order.unit_no }} · {{ order.compound_name }}<template v-if="order.customer_type === 'individual'"> · {{ t.individual }}</template></p>
                 </div>
                 <span class="ka-ord-badge" :class="'is-' + order.status">{{ locale === 'en' ? order.status_en : order.status_ar }}</span>
             </div>
@@ -92,17 +92,40 @@
                 <div class="ka-ord-grid">
                     <div><p>{{ t.customerName }}</p><strong>{{ order.customer_name }}</strong></div>
                     <div><p>{{ t.username }}</p><strong>{{ order.username }}</strong></div>
-                    <div><p>{{ t.project }}</p><strong>{{ order.compound_name }}</strong></div>
+                    <div><p>{{ t.project }}</p><strong>{{ order.compound_name || order.city || '—' }}</strong></div>
                     <div><p>{{ t.unit }}</p><strong>{{ order.unit_no }}<template v-if="order.area"> · {{ order.area }} m²</template></strong></div>
                     <div><p>{{ t.bedrooms }}</p><strong>{{ order.bedrooms || '—' }}</strong></div>
-                    <div><p>{{ t.package }}</p><strong>{{ locale === 'en' ? order.package_en : order.package_ar }}</strong></div>
-                    <div><p>{{ t.tier }}</p><strong>{{ locale === 'en' ? order.tier_en : order.tier_ar }}</strong></div>
+                    <div v-if="order.customer_notes" class="ka-ord-span"><p>{{ t.notes }}</p><strong>{{ order.customer_notes }}</strong></div>
+                    <div><p>{{ t.package }}</p><strong>{{ (locale === 'en' ? order.package_en : order.package_ar) || '—' }}</strong></div>
+                    <div><p>{{ t.tier }}</p><strong>{{ (locale === 'en' ? order.tier_en : order.tier_ar) || '—' }}</strong></div>
                     <div><p>{{ t.created }}</p><strong>{{ date(order.created_at) }}</strong></div>
                     <div><p>{{ t.designStatus }}</p><strong>{{ designLabel }}</strong></div>
                 </div>
             </section>
 
-            <section class="ka-ord-card">
+            <section v-if="order.status === 'quote_pending' && can('orders.edit')" class="ka-ord-card">
+                <h2>{{ t.assignPackage }}</h2>
+                <p class="ka-sup-muted">{{ t.assignHint }}</p>
+                <div class="ka-ord-editor">
+                    <label class="ka-field"><span>{{ t.package }}</span>
+                        <select v-model="assignPackageId">
+                            <option value="">{{ t.pickPackage }}</option>
+                            <option v-for="pkg in order.catalog || []" :key="pkg.id" :value="pkg.id">{{ locale === 'en' ? pkg.name_en : pkg.name_ar }}</option>
+                        </select>
+                    </label>
+                    <label class="ka-field"><span>{{ t.tier }}</span>
+                        <select v-model="assignTierId" :disabled="!assignTiers.length">
+                            <option value="">{{ t.pickTier }}</option>
+                            <option v-for="tier in assignTiers" :key="tier.id" :value="tier.id">{{ locale === 'en' ? tier.name_en : tier.name_ar }} · {{ money(tier.price_incl_vat) }} SAR</option>
+                        </select>
+                    </label>
+                    <div class="ka-ord-actions">
+                        <button type="button" class="ka-btn ka-btn-primary" :disabled="saving || !assignPackageId || !assignTierId" @click="assignPackage">{{ t.assignNow }}</button>
+                    </div>
+                </div>
+            </section>
+
+            <section v-if="Number(order.price_incl || 0) > 0" class="ka-ord-card">
                 <h2>{{ t.financials }}</h2>
                 <div class="ka-ord-grid">
                     <div><p>{{ t.excl }}</p><strong>{{ money(billExcl) }} SAR</strong></div>
@@ -519,6 +542,8 @@
 
 <script>
 const stages = [
+    { code: "quote_pending", ar: "بانتظار إسناد الباقة", en: "Awaiting package assignment" },
+    { code: "quote_ready", ar: "الباقة جاهزة — توقيع العقد", en: "Quote ready — sign contract" },
     { code: "deposit_pending", ar: "بانتظار العربون", en: "Awaiting deposit" },
     { code: "admin_review", ar: "قيد مراجعة الإدارة", en: "Under review" },
     { code: "design_preparation", ar: "قيد إعداد التصميم", en: "Design in preparation" },
@@ -580,6 +605,8 @@ export default {
             loading: true,
             saving: false,
             error: "",
+            assignPackageId: "",
+            assignTierId: "",
             drafts: [],
             editorOpen: false,
             loadedFromPackage: false,
@@ -633,6 +660,13 @@ export default {
                 bedrooms: "Bedrooms",
                 package: "Package",
                 tier: "Sub-package",
+                notes: "Customer notes",
+                individual: "Individual",
+                assignPackage: "Assign package",
+                assignHint: "Review the unit plan, then assign the matching package and sub-package. The customer signs the contract afterwards.",
+                pickPackage: "Select package",
+                pickTier: "Select sub-package",
+                assignNow: "Assign and send quote",
                 created: "Created",
                 designStatus: "Design status",
                 financials: "Financials",
@@ -783,6 +817,13 @@ export default {
                 bedrooms: "عدد الغرف",
                 package: "الباقة",
                 tier: "الباقة الفرعية",
+                notes: "ملاحظات العميل",
+                individual: "عميل فردي",
+                assignPackage: "إسناد الباقة",
+                assignHint: "راجع مخطط الوحدة ثم أسند الباقة والباقة الفرعية المناسبتين. بعدها يوقّع العميل العقد.",
+                pickPackage: "اختر الباقة",
+                pickTier: "اختر الباقة الفرعية",
+                assignNow: "إسناد وإرسال العرض",
                 created: "تاريخ الإنشاء",
                 designStatus: "حالة التصميم",
                 financials: "الملخص المالي",
@@ -1133,6 +1174,10 @@ export default {
             const name = (this.order?.customer_name || "").trim();
             return name ? name.slice(0, 1) : "؟";
         },
+        assignTiers() {
+            const pkg = (this.order?.catalog || []).find((row) => String(row.id) === String(this.assignPackageId));
+            return pkg?.tiers || [];
+        },
         designLabel() {
             const map = {
                 none: this.locale === "en" ? "Not sent" : "لم يُرسل",
@@ -1149,6 +1194,8 @@ export default {
                     : "العميل رفض التصميم. حدّث الملفات أو المكوّنات إن لزم ثم أعد الإرسال.";
             }
             const ar = {
+                quote_pending: "طلب فردي: راجع المخطط ثم أسند الباقة والسعر. بعدها يوقّع العميل ويدفع العربون.",
+                quote_ready: "أُسندت الباقة. بانتظار توقيع العميل على العقد ودفع العربون.",
                 deposit_pending: "الطلب محفوظ وبانتظار العربون. تظهر هنا البيانات والمستندات فقط.",
                 admin_review: "راجع الطلب والمخطط والإيصال، ثم انقل الطلب لإعداد التصميم.",
                 design_preparation: "ارفع نسخة التصميم، حمّل عناصر الباقة، سعّرها ثم أرسلها للعميل.",
@@ -1160,6 +1207,8 @@ export default {
                 closed: "الطلب مغلق. السجل والملفات تبقى للاطلاع.",
             };
             const en = {
+                quote_pending: "Individual order: review the plan, then assign the package and price. The customer signs and pays the deposit after that.",
+                quote_ready: "The package was assigned. Waiting for the customer to sign the contract and pay the deposit.",
                 deposit_pending: "The order is saved and waiting for the deposit. Only its details and documents are shown.",
                 admin_review: "Review the order, plan and receipt, then move it to design preparation.",
                 design_preparation: "Upload a design version, load the sub-package items, price them, then send them to the customer.",
@@ -1176,6 +1225,9 @@ export default {
     watch: {
         "$route.fullPath"() {
             this.load();
+        },
+        assignPackageId() {
+            this.assignTierId = "";
         },
     },
     created() {
@@ -1619,6 +1671,18 @@ export default {
         },
         sendDesign() {
             this.post("KaheelOrders/sendDesign", { id: this.order.id });
+        },
+        assignPackage() {
+            this.post("KaheelOrders/assignPackage", {
+                id: this.order.id,
+                package_id: this.assignPackageId,
+                tier_id: this.assignTierId,
+            }).then((ok) => {
+                if (ok) {
+                    this.assignPackageId = "";
+                    this.assignTierId = "";
+                }
+            });
         },
         assignSuppliers() {
             const rows = this.supplierDrafts.filter((row) => row.supplier_id && row.scope_ar);

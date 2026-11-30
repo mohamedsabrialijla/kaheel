@@ -41,6 +41,19 @@ class OrderController extends Controller
         $days = $settings['delivery_working_days'] ?? '25';
         $deposit = (float) ($settings['deposit_percent'] ?? 25);
 
+        if ($customer->isIndividual()) {
+            return view('kaheel.order-individual', [
+                'customer' => $customer,
+                'deliveryAr' => "مدة التنفيذ {$days} يوم عمل من تاريخ الدفع (عدا الجمعة والسبت).",
+                'deliveryEn' => "Delivery is {$days} working days from payment date (Friday and Saturday excluded).",
+            ]);
+        }
+        if (in_array($customer->customer_type, ['habib', 'company'], true)) {
+            return view('kaheel.order-coming-soon', [
+                'customer' => $customer,
+            ]);
+        }
+
         return view('kaheel.order', [
             'customer' => $customer,
             'compounds' => $customer->units ?? [],
@@ -89,6 +102,13 @@ class OrderController extends Controller
             return mainResponse(false, $isAr ? 'حجم الملفات أكبر من 20 ميغابايت. صغّر الملف ثم أعد الإرسال، ولن يُحفظ الطلب قبل نجاح الرفع.' : 'The files are larger than 20 MB. Reduce the file size and send again. The order is not saved until the upload succeeds.', null, 422, 'items', '');
         }
 
+        if ($customer->isIndividual()) {
+            return $this->storeIndividual($request, $customer, $isAr);
+        }
+        if (in_array($customer->customer_type, ['habib', 'company'], true)) {
+            return mainResponse(false, $isAr ? 'هذا المسار قيد التجهيز.' : 'This path is not available yet.', null, 422, 'items', '');
+        }
+
         $package = KaheelPackage::query()
             ->whereRaw('LOWER(code) = ?', [strtolower((string) $request->input('package_code'))])
             ->where('is_active', true)
@@ -126,13 +146,14 @@ class OrderController extends Controller
         $days = $settings['delivery_working_days'] ?? '25';
         $lang = $request->input('lang') === 'en' ? 'en' : 'ar';
         $packageName = ($lang === 'en' ? $package->name_en : $package->name_ar).' — '.($lang === 'en' ? $tier->name_en : $tier->name_ar);
-        $contract = $this->contract($packageName, (string) $unit['unit_no'], $incl, $deposit, $days, $lang);
+        $contract = KaheelOrder::contractText($packageName, (string) $unit['unit_no'], $incl, $deposit, (string) $days, $lang);
 
         $order = DB::transaction(function () use ($customer, $package, $tier, $compound, $unit, $excl, $incl, $percent, $deposit, $contract, $signature) {
             $order = KaheelOrder::query()->create([
                 'number' => 'TMP-'.uniqid(),
                 'bricks_user_id' => $customer->bricks_user_id,
                 'username' => $customer->username,
+                'customer_type' => $customer->customer_type ?: 'owner',
                 'customer_name' => $customer->name ?: $customer->username,
                 'package_code' => $package->code,
                 'package_name_ar' => $package->name_ar,
@@ -182,10 +203,118 @@ class OrderController extends Controller
         ], 200, 'items', '');
     }
 
+    private function storeIndividual(Request $request, $customer, bool $isAr)
+    {
+        $unitNo = trim((string) $request->input('unit_no', ''));
+        $city = trim((string) $request->input('city', ''));
+        $notes = trim((string) $request->input('customer_notes', ''));
+        $bedrooms = $request->input('bedrooms_number');
+        $area = $request->input('squar_meters');
+        if ($unitNo === '' || $city === '') {
+            return mainResponse(false, $isAr ? 'أدخل المدينة ورقم أو اسم الوحدة.' : 'Enter the city and the unit number or name.', null, 422, 'items', '');
+        }
+        $files = $request->file('plans', []);
+        if (! is_array($files)) {
+            $files = $files ? [$files] : [];
+        }
+        $fileError = $this->fileError($files, $isAr);
+        if ($fileError) {
+            return mainResponse(false, $fileError, null, 422, 'items', '');
+        }
+
+        $order = DB::transaction(function () use ($customer, $unitNo, $city, $notes, $bedrooms, $area) {
+            $order = KaheelOrder::query()->create([
+                'number' => 'TMP-'.uniqid(),
+                'bricks_user_id' => null,
+                'portal_customer_id' => $customer->portal_customer_id,
+                'username' => $customer->username,
+                'customer_type' => 'individual',
+                'customer_name' => $customer->name ?: $customer->username,
+                'compound_name' => $city,
+                'city' => $city,
+                'customer_notes' => $notes !== '' ? $notes : null,
+                'unit_no' => $unitNo,
+                'bedrooms_number' => is_numeric($bedrooms) ? (int) $bedrooms : null,
+                'squar_meters' => is_numeric($area) ? round((float) $area, 2) : null,
+                'price_excl' => 0,
+                'price_incl' => 0,
+                'deposit_percent' => 0,
+                'deposit_amount' => 0,
+                'status' => 'quote_pending',
+            ]);
+            $order->number = 'ORD-'.str_pad((string) $order->id, 4, '0', STR_PAD_LEFT);
+            $order->save();
+
+            return $order;
+        });
+
+        foreach ($files as $file) {
+            if (! $file) {
+                continue;
+            }
+            KaheelOrderFile::query()->create([
+                'order_id' => $order->id,
+                'kind' => 'plan',
+                'original_name' => $file->getClientOriginalName(),
+                'path' => $file->store('kaheel-orders/'.$order->id),
+                'mime' => kaheel_stored_mime($file),
+                'size' => $file->getSize(),
+            ]);
+        }
+
+        KaheelOrderEvent::query()->create([
+            'order_id' => $order->id,
+            'from_status' => null,
+            'to_status' => 'quote_pending',
+            'note' => 'طلب فردي: بانتظار دراسة المخطط وإسناد الباقة',
+            'actor_name' => $customer->name ?: $customer->username,
+        ]);
+
+        return mainResponse(true, $isAr ? 'تم إرسال الطلب. سنسند الباقة بعد دراسة المخطط.' : 'The order was sent. We will assign a package after reviewing the plan.', [
+            'id' => $order->id,
+            'number' => $order->number,
+        ], 200, 'items', '');
+    }
+
+    public function acceptQuote(Request $request, KaheelOrder $order)
+    {
+        $isAr = app()->getLocale() === 'ar';
+        if (! $this->owns($order) || $order->status !== 'quote_ready') {
+            return mainResponse(false, $isAr ? 'لا يمكن توقيع هذا الطلب الآن.' : 'This order cannot be signed yet.', null, 422, 'items', '');
+        }
+        if (! $request->boolean('agreed')) {
+            return mainResponse(false, $isAr ? 'يلزم الموافقة على العقد.' : 'The contract must be accepted.', null, 422, 'items', '');
+        }
+        $signature = (string) $request->input('signature', '');
+        if (! str_starts_with($signature, 'data:image/png;base64,') || strlen($signature) < 80 || strlen($signature) > 500000 || ! $this->signatureHasInk($signature)) {
+            return mainResponse(false, $isAr ? 'يلزم الموافقة على العقد وتوقيعه.' : 'Accept the contract and sign it.', null, 422, 'items', '');
+        }
+
+        $from = $order->status;
+        $order->signature = $signature;
+        $order->status = 'deposit_pending';
+        $order->save();
+        KaheelOrderEvent::query()->create([
+            'order_id' => $order->id,
+            'from_status' => $from,
+            'to_status' => $order->status,
+            'note' => 'وقّع العميل العقد بعد إسناد الباقة',
+            'actor_name' => optional(kaheel_customer())->name,
+        ]);
+
+        return mainResponse(true, $isAr ? 'تم التوقيع. يمكنك دفع العربون.' : 'Signed. You can pay the deposit.', [
+            'id' => $order->id,
+            'next' => url(app()->getLocale().'/orders/'.$order->id.'/pay'),
+        ], 200, 'items', '');
+    }
+
     public function pay(KaheelOrder $order)
     {
         if (!$this->owns($order)) {
             return redirect(url(app()->getLocale().'/orders'));
+        }
+        if (in_array($order->status, ['quote_pending', 'quote_ready'], true)) {
+            return redirect(url(app()->getLocale().'/orders/'.$order->id));
         }
 
         $mode = $order->status === 'final_payment' ? 'final' : 'deposit';
@@ -299,8 +428,7 @@ class OrderController extends Controller
             return redirect(url(app()->getLocale().'/auth?redirect=/orders'));
         }
 
-        $orders = KaheelOrder::query()
-            ->where('bricks_user_id', $customer->bricks_user_id)
+        $orders = $this->customerOrders($customer)
             ->withCount(['messages as unread_count' => function ($query) {
                 $query->where('sender_role', 'admin')->whereNull('customer_seen_at');
             }])
@@ -314,7 +442,7 @@ class OrderController extends Controller
     public function show(KaheelOrder $order)
     {
         $customer = kaheel_customer();
-        if (!$customer || (int) $order->bricks_user_id !== (int) $customer->bricks_user_id) {
+        if (!$this->owns($order)) {
             return redirect(url(app()->getLocale().'/orders'));
         }
 
@@ -338,9 +466,7 @@ class OrderController extends Controller
             abort(403);
         }
 
-        $orders = KaheelOrder::query()
-            ->where('bricks_user_id', $customer->bricks_user_id)
-            ->get(['id', 'number']);
+        $orders = $this->customerOrders($customer)->get(['id', 'number']);
         $ids = $orders->pluck('id');
         $counts = KaheelOrderMessage::query()
             ->selectRaw('order_id, count(*) as unread')
@@ -803,11 +929,28 @@ class OrderController extends Controller
         return null;
     }
 
+    private function customerOrders($customer)
+    {
+        $query = KaheelOrder::query();
+        if ($customer->portal_customer_id) {
+            return $query->where('portal_customer_id', $customer->portal_customer_id);
+        }
+
+        return $query->where('bricks_user_id', $customer->bricks_user_id);
+    }
+
     private function owns(KaheelOrder $order): bool
     {
         $customer = kaheel_customer();
 
-        return $customer && (int) $order->bricks_user_id === (int) $customer->bricks_user_id;
+        if (! $customer) {
+            return false;
+        }
+        if ($customer->portal_customer_id) {
+            return (int) $order->portal_customer_id === (int) $customer->portal_customer_id;
+        }
+
+        return $order->bricks_user_id && (int) $order->bricks_user_id === (int) $customer->bricks_user_id;
     }
 
     private function requestTooLarge(Request $request): bool
@@ -888,34 +1031,4 @@ class OrderController extends Controller
         return null;
     }
 
-    private function contract(string $packageName, string $unitNo, float $total, float $deposit, string $days, string $lang): string
-    {
-        $totalText = number_format($total, 2, '.', ',');
-        $depositText = number_format($deposit, 2, '.', ',');
-        if ($lang === 'en') {
-            return implode("\n", [
-                'Furnishing services agreement — FORMA BY AZURE / KAHEEL',
-                "1. Scope: supply, delivery and installation of the {$packageName} furnishing package for unit {$unitNo}.",
-                "2. Value: {$totalText} SAR including VAT. A deposit of {$depositText} SAR is payable on signature.",
-                '3. Design: the company prepares the design after reviewing the unit plan submitted by the client.',
-                '4. Modifications: any change or upgrade selected by the client is priced separately and added to the final invoice.',
-                '5. Final payment: the remaining balance and all add-ons are paid before production begins.',
-                "6. Delivery: {$days} working days from final payment, excluding Friday and Saturday.",
-                '7. Handover: handover takes place at the unit and is recorded with a signed handover report.',
-                '8. This agreement is stored with the order and cannot be modified after signature.',
-            ]);
-        }
-
-        return implode("\n", [
-            'عقد تقديم خدمات تأثيث — FORMA BY AZURE / كحيل',
-            "١. نطاق العمل: توريد وتركيب وتسليم باقة التأثيث {$packageName} للوحدة {$unitNo}.",
-            "٢. القيمة: {$totalText} ريال شاملة ضريبة القيمة المضافة، ويُسدَّد عربون قدره {$depositText} ريال عند التوقيع.",
-            '٣. التصميم: تقوم الشركة بإعداد التصميم بعد مراجعة مخطط الوحدة المرفوع من العميل.',
-            '٤. التعديلات: أي تغيير أو بديل يختاره العميل يُسعَّر بشكل منفصل ويُضاف إلى الفاتورة النهائية.',
-            '٥. السداد النهائي: يُسدَّد المتبقي مع قيمة التعديلات قبل بدء التنفيذ والتوريد.',
-            "٦. مدة التسليم: {$days} يوم عمل من تاريخ السداد النهائي، عدا الجمعة والسبت.",
-            '٧. الاستلام: يتم الاستلام في الوحدة ويُوثَّق بمحضر استلام موقّع يُرفق بالطلب.',
-            '٨. يُحفظ هذا العقد ضمن مستندات الطلب ولا يمكن تعديله بعد التوقيع.',
-        ]);
-    }
 }

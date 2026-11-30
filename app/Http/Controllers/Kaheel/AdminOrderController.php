@@ -10,6 +10,7 @@ use App\Models\KaheelOrderEvent;
 use App\Models\KaheelOrderFile;
 use App\Models\KaheelOrderMessage;
 use App\Models\KaheelPackage;
+use App\Models\KaheelSetting;
 use App\Models\KaheelSupplier;
 use App\Services\KaheelOrderChat;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class AdminOrderController extends KaheelAdminController
         return match ($method) {
             'index', 'show', 'packageItems', 'file', 'messageMedia' => 'orders.view',
             'reviewPayment', 'confirmFinal', 'advance', 'saveComponents', 'saveAlternativesAmount', 'sendDesign',
-            'assignSuppliers', 'markDelivered', 'message', 'upload' => 'orders.edit',
+            'assignPackage', 'assignSuppliers', 'markDelivered', 'message', 'upload' => 'orders.edit',
             'readMessages' => 'orders.view',
             default => null,
         };
@@ -42,6 +43,7 @@ class AdminOrderController extends KaheelAdminController
             'id' => $order->id,
             'number' => $order->number,
             'customer_name' => $order->customer_name ?: $order->username,
+            'customer_type' => $order->customer_type ?: 'owner',
             'unit_no' => $order->unit_no,
             'compound_name' => $order->compound_name,
             'amount' => $order->billedTotal(),
@@ -338,6 +340,48 @@ class AdminOrderController extends KaheelAdminController
         return max(0, (float) ($row['extra_qty'] ?? 0)) * $unit;
     }
 
+    public function assignPackage(Request $request)
+    {
+        $order = $this->order($request->integer('id'));
+        if ($order->customer_type !== 'individual' || $order->status !== 'quote_pending') {
+            return mainResponse(false, 'إسناد الباقة متاح لطلبات العميل الفردي بانتظار الدراسة.', null, 422, 'items', '');
+        }
+
+        $package = KaheelPackage::query()
+            ->where('is_active', true)
+            ->whereKey($request->integer('package_id'))
+            ->first();
+        $tier = $package?->tiers()->where('is_active', true)->whereKey($request->integer('tier_id'))->first();
+        if (! $package || ! $tier) {
+            return mainResponse(false, 'اختر الباقة والباقة الفرعية.', null, 422, 'items', '');
+        }
+
+        $settings = KaheelSetting::map();
+        $percent = (float) ($settings['deposit_percent'] ?? 25);
+        $incl = (float) $tier->price_incl_vat;
+        $excl = (float) $tier->price_excl_vat;
+        $deposit = round($incl * $percent / 100, 2);
+        $days = (string) ($settings['delivery_working_days'] ?? '25');
+        $packageName = $package->name_ar.' — '.$tier->name_ar;
+        $from = $order->status;
+
+        $order->package_code = $package->code;
+        $order->package_name_ar = $package->name_ar;
+        $order->package_name_en = $package->name_en;
+        $order->tier_name_ar = $tier->name_ar;
+        $order->tier_name_en = $tier->name_en;
+        $order->price_excl = $excl;
+        $order->price_incl = $incl;
+        $order->deposit_percent = $percent;
+        $order->deposit_amount = $deposit;
+        $order->contract_body = KaheelOrder::contractText($packageName, (string) $order->unit_no, $incl, $deposit, $days, 'ar');
+        $order->status = 'quote_ready';
+        $order->save();
+        $this->event($order, $from, $order->status, 'أُسندت الباقة '.$packageName);
+
+        return mainResponse(true, 'Success', $this->detail($order->fresh()), 200, 'items', '');
+    }
+
     public function sendDesign(Request $request)
     {
         $order = $this->order($request->integer('id'));
@@ -608,8 +652,11 @@ class AdminOrderController extends KaheelAdminController
             'gate_en' => $gate['en'] ?? null,
             'design_ready' => $this->hasFreshDesign($order),
             'customer_name' => $order->customer_name ?: '—',
+            'customer_type' => $order->customer_type ?: 'owner',
             'username' => $order->username,
             'compound_name' => $order->compound_name,
+            'city' => $order->city,
+            'customer_notes' => $order->customer_notes,
             'unit_no' => $order->unit_no,
             'bedrooms' => $order->bedrooms_number,
             'area' => $order->squar_meters,
@@ -673,6 +720,24 @@ class AdminOrderController extends KaheelAdminController
             'alternatives' => KaheelAlternative::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'category', 'name_ar', 'name_en', 'price_delta']),
             'categories' => KaheelCategory::catalog(),
             'suppliers' => KaheelSupplier::query()->where('is_active', true)->orderBy('name_ar')->get(['id', 'name_ar', 'name_en']),
+            'catalog' => KaheelPackage::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->with(['tiers' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')])
+                ->get()
+                ->map(fn (KaheelPackage $package) => [
+                    'id' => $package->id,
+                    'code' => $package->code,
+                    'name_ar' => $package->name_ar,
+                    'name_en' => $package->name_en,
+                    'tiers' => $package->tiers->map(fn ($tier) => [
+                        'id' => $tier->id,
+                        'name_ar' => $tier->name_ar,
+                        'name_en' => $tier->name_en,
+                        'price_excl_vat' => (float) $tier->price_excl_vat,
+                        'price_incl_vat' => (float) $tier->price_incl_vat,
+                    ])->values(),
+                ])->values(),
         ];
     }
 
@@ -715,6 +780,14 @@ class AdminOrderController extends KaheelAdminController
         $order->loadMissing('files', 'events');
 
         return match ($order->status) {
+            'quote_pending' => [
+                'ar' => 'أسند الباقة والسعر بعد دراسة المخطط. لا تنتقل المرحلة قبل ذلك.',
+                'en' => 'Assign the package and price after reviewing the plan. The stage cannot move before that.',
+            ],
+            'quote_ready' => [
+                'ar' => 'بانتظار توقيع العميل على العقد ودفع العربون.',
+                'en' => 'Waiting for the customer to sign the contract and pay the deposit.',
+            ],
             'design_preparation' => $this->hasFreshDesign($order) ? null : [
                 'ar' => 'ارفع التصميم (صورة أو ملف، ويمكن عدة ملفات) قبل نقل الطلب لمراجعة العميل.',
                 'en' => 'Upload the design (an image or file, several files are allowed) before moving the order to customer review.',

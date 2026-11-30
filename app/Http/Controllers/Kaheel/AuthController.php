@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Kaheel;
 
 use App\Http\Controllers\Controller;
 use App\Models\KaheelCustomerSession;
+use App\Models\KaheelPortalCustomer;
 use App\Models\User;
 use App\Services\BricksCustomerClient;
 use App\Services\SmsService;
@@ -70,6 +71,36 @@ class AuthController extends Controller
         }
 
         $login = trim((string) $request->input('login'));
+        $portal = KaheelPortalCustomer::authenticate($login, (string) $request->input('password'));
+        if ($portal) {
+            $request->session()->put('kaheel_auth_challenge', [
+                'purpose' => 'login',
+                'login' => $login,
+                'verified' => false,
+                'expires_at' => now()->addMinutes(10)->getTimestamp(),
+                'mobile_hint' => $this->mobileHint($portal->mobile),
+                'redirect' => $this->safePath((string) $request->input('redirect', '')) ? (string) $request->input('redirect') : '',
+                'pkg' => strtoupper((string) $request->input('pkg', '')),
+                'customer_type' => $portal->customer_type,
+                'portal_customer_id' => $portal->id,
+                'user' => [
+                    'id' => null,
+                    'username' => $portal->email,
+                    'display_name' => $portal->name,
+                    'name' => $portal->name,
+                    'name_ar' => $portal->name_ar,
+                    'email' => $portal->email,
+                    'mobile_number' => $portal->mobile,
+                ],
+                'token' => 'portal:'.$portal->id,
+                'units' => [],
+            ]);
+
+            return mainResponse(true, $isAr ? 'أدخل رمز التحقق.' : 'Enter the verification code.', [
+                'step' => 'code',
+            ], 200, 'items', '');
+        }
+
         $result = $bricks->login($login, (string) $request->input('password'));
         if (!empty($result['down'])) {
             $message = $isAr ? 'تعذر الاتصال بخدمة الدخول حالياً.' : 'The sign-in service is unavailable right now.';
@@ -102,6 +133,8 @@ class AuthController extends Controller
             ],
             'token' => $result['token'],
             'units' => $result['units'] ?? [],
+            'customer_type' => 'owner',
+            'portal_customer_id' => null,
         ]);
 
         return mainResponse(true, $isAr ? 'أدخل رمز التحقق.' : 'Enter the verification code.', [
@@ -134,7 +167,14 @@ class AuthController extends Controller
 
         $user = $challenge['user'] ?? [];
         $request->session()->regenerate();
-        $row = $this->openCustomerSession($request, $user, (string) ($challenge['token'] ?? ''), $challenge['units'] ?? []);
+        $row = $this->openCustomerSession(
+            $request,
+            $user,
+            (string) ($challenge['token'] ?? ''),
+            $challenge['units'] ?? [],
+            (string) ($challenge['customer_type'] ?? 'owner'),
+            $challenge['portal_customer_id'] ?? null
+        );
         $request->session()->forget('kaheel_auth_challenge');
 
         return mainResponse(true, $isAr ? 'تم تسجيل الدخول بنجاح.' : 'Login successful.', [
@@ -303,7 +343,7 @@ class AuthController extends Controller
         return url($locale);
     }
 
-    protected function openCustomerSession(Request $request, array $user, string $token, array $units): KaheelCustomerSession
+    protected function openCustomerSession(Request $request, array $user, string $token, array $units, string $customerType = 'owner', mixed $portalCustomerId = null): KaheelCustomerSession
     {
         KaheelCustomerSession::query()
             ->where('session_id', $request->session()->getId())
@@ -314,7 +354,9 @@ class AuthController extends Controller
         $row = KaheelCustomerSession::query()->create([
             'session_id' => $request->session()->getId(),
             'bricks_user_id' => $user['id'] ?? null,
+            'portal_customer_id' => $portalCustomerId ? (int) $portalCustomerId : null,
             'username' => (string) ($user['username'] ?? ''),
+            'customer_type' => $customerType ?: 'owner',
             'name' => $name !== '' ? $name : null,
             'name_ar' => $user['name_ar'] ?? null,
             'email' => $user['email'] ?? null,

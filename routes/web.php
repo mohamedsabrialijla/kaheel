@@ -145,6 +145,7 @@ Route::get('/test-signed', function () {
 
     Route::get('/order', [App\Http\Controllers\Kaheel\OrderController::class, 'create']);
     Route::post('/order', [App\Http\Controllers\Kaheel\OrderController::class, 'store']);
+    Route::post('/orders/{order}/accept-quote', [App\Http\Controllers\Kaheel\OrderController::class, 'acceptQuote']);
     Route::get('/orders', [App\Http\Controllers\Kaheel\OrderController::class, 'index']);
     Route::get('/orders/notices', [App\Http\Controllers\Kaheel\OrderController::class, 'notices']);
     Route::get('/orders/{order}/messages', [App\Http\Controllers\Kaheel\OrderController::class, 'messages']);
@@ -552,6 +553,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('KaheelOrders/saveComponents', [App\Http\Controllers\Kaheel\AdminOrderController::class, 'saveComponents']);
         Route::post('KaheelOrders/saveAlternativesAmount', [App\Http\Controllers\Kaheel\AdminOrderController::class, 'saveAlternativesAmount']);
         Route::post('KaheelOrders/sendDesign', [App\Http\Controllers\Kaheel\AdminOrderController::class, 'sendDesign']);
+        Route::post('KaheelOrders/assignPackage', [App\Http\Controllers\Kaheel\AdminOrderController::class, 'assignPackage']);
         Route::post('KaheelOrders/assignSuppliers', [App\Http\Controllers\Kaheel\AdminOrderController::class, 'assignSuppliers']);
         Route::post('KaheelOrders/markDelivered', [App\Http\Controllers\Kaheel\AdminOrderController::class, 'markDelivered']);
         Route::post('KaheelOrders/message', [App\Http\Controllers\Kaheel\AdminOrderController::class, 'message']);

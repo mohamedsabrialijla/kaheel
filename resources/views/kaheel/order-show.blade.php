@@ -153,7 +153,10 @@
             <dl class="order-rows">
                 <div><dt data-ar="المشروع" data-en="Project">المشروع</dt><dd>{{ $order->compound_name }}</dd></div>
                 <div><dt data-ar="الوحدة" data-en="Unit">الوحدة</dt><dd>{{ $order->unit_no }}</dd></div>
+                @if ($order->package_name_ar)
                 <div><dt data-ar="الباقة" data-en="Package">الباقة</dt><dd class="is-primary" data-ar="{{ $order->package_name_ar }} — {{ $order->tier_name_ar }}" data-en="{{ $order->package_name_en }} — {{ $order->tier_name_en }}">{{ $order->package_name_ar }} — {{ $order->tier_name_ar }}</dd></div>
+                @endif
+                @if ((float) $order->price_incl > 0)
                 <div><dt data-ar="السعر قبل الضريبة" data-en="Price before VAT">السعر قبل الضريبة</dt><dd>{{ $money($order->billedExcl()) }} <span data-ar="ريال" data-en="SAR">ريال</span></dd></div>
                 <div><dt data-ar="ضريبة القيمة المضافة" data-en="VAT">ضريبة القيمة المضافة</dt><dd>{{ $money($vat) }} <span data-ar="ريال" data-en="SAR">ريال</span></dd></div>
                 <div><dt data-ar="الإجمالي" data-en="Total">الإجمالي</dt><dd>{{ $money($order->billedTotal()) }} <span data-ar="ريال" data-en="SAR">ريال</span></dd></div>
@@ -167,10 +170,46 @@
                 @if ($order->design_signed_at || (float) $order->addons_total > 0 || (float) $order->alternatives_amount > 0)
                     <div><dt data-ar="الإجمالي النهائي" data-en="Final total">الإجمالي النهائي</dt><dd class="is-primary">{{ $money($order->billedTotal()) }} <span data-ar="ريال" data-en="SAR">ريال</span></dd></div>
                 @endif
+                @endif
             </dl>
         </section>
 
-        @if ($order->payment_status === 'pending')
+        @if ($order->status === 'quote_pending')
+            <section class="order-card">
+                <h2 data-ar="بانتظار إسناد الباقة" data-en="Awaiting package assignment">بانتظار إسناد الباقة</h2>
+                <p class="order-lead" data-ar="استلمنا مخططك وبيانات الوحدة. يدرسها الفريق ويسند الباقة والسعر، ثم يظهر العقد هنا للتوقيع." data-en="We received your plan and unit details. The team will assign a package and price, then the contract appears here for signature.">استلمنا مخططك وبيانات الوحدة. يدرسها الفريق ويسند الباقة والسعر، ثم يظهر العقد هنا للتوقيع.</p>
+                @if ($order->city)
+                    <p class="order-lead">{{ $order->city }} · {{ $order->unit_no }}</p>
+                @endif
+                @if ($order->customer_notes)
+                    <p class="order-lead">{{ $order->customer_notes }}</p>
+                @endif
+            </section>
+        @elseif ($order->status === 'quote_ready')
+            <section class="order-card">
+                <h2 data-ar="الباقة جاهزة — وقّع العقد" data-en="Quote ready — sign the contract">الباقة جاهزة — وقّع العقد</h2>
+                <p class="order-lead" data-ar="أُسندت باقتك بعد دراسة المخطط. راجع العقد ووقّعه ثم ادفع العربون." data-en="Your package was assigned after reviewing the plan. Review and sign the contract, then pay the deposit.">أُسندت باقتك بعد دراسة المخطط. راجع العقد ووقّعه ثم ادفع العربون.</p>
+                <dl class="order-rows">
+                    <div><dt data-ar="الباقة" data-en="Package">الباقة</dt><dd>{{ $order->package_name_ar }} — {{ $order->tier_name_ar }}</dd></div>
+                    <div><dt data-ar="الإجمالي شامل الضريبة" data-en="Total incl. VAT">الإجمالي شامل الضريبة</dt><dd>{{ $money($order->price_incl) }} <span data-ar="ريال" data-en="SAR">ريال</span></dd></div>
+                    <div><dt data-ar="العربون" data-en="Deposit">العربون</dt><dd>{{ $money($order->deposit_amount) }} <span data-ar="ريال" data-en="SAR">ريال</span></dd></div>
+                </dl>
+                <h3 data-ar="العقد" data-en="Contract">العقد</h3>
+                <pre class="order-contract">{{ $order->contract_body }}</pre>
+                <label class="order-agree">
+                    <input id="quote-agreed" type="checkbox">
+                    <span data-ar="أقر بأنني اطلعت على العقد وأوافق على بنوده" data-en="I have read and agree to the contract">أقر بأنني اطلعت على العقد وأوافق على بنوده</span>
+                </label>
+                <h3 data-ar="التوقيع" data-en="Signature">التوقيع</h3>
+                <canvas class="order-pad" id="quote-pad" width="900" height="220"></canvas>
+                <div class="order-actions">
+                    <button class="btn btn-sm btn-outline" type="button" id="quote-clear" data-ar="مسح التوقيع" data-en="Clear">مسح التوقيع</button>
+                </div>
+                <p class="auth-alert is-error" id="quote-hint" data-ar="يلزم الإقرار على العقد والتوقيع." data-en="Accept the contract and add your signature.">يلزم الإقرار على العقد والتوقيع.</p>
+                <p class="auth-alert" id="quote-alert" hidden></p>
+                <button class="btn btn-lg btn-primary auth-submit" type="button" id="quote-submit" data-ar="توقيع والمتابعة للعربون" data-en="Sign and continue to deposit">توقيع والمتابعة للعربون</button>
+            </section>
+        @elseif ($order->payment_status === 'pending')
             <section class="order-card">
                 <h2 data-ar="بانتظار تأكيد الدفع" data-en="Payment under review">بانتظار تأكيد الدفع</h2>
                 <p class="order-lead" data-ar="تم استلام الدفع وبانتظار تأكيد الإدارة." data-en="Your payment was received and is waiting for admin confirmation.">تم استلام الدفع وبانتظار تأكيد الإدارة.</p>
@@ -482,6 +521,7 @@
         <section class="order-card">
             <h2><svg class="order-heading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span data-ar="مستندات الطلب" data-en="Order documents">مستندات الطلب</span></h2>
             <div class="order-docs">
+                @if ($order->contract_body)
                 <article class="order-doc">
                     <div class="order-doc-row">
                         <span class="order-doc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span>
@@ -493,6 +533,7 @@
                     <button class="btn btn-sm order-doc-preview" type="button" id="preview-contract"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg><span data-ar="معاينة" data-en="Preview">معاينة</span></button>
                     <pre class="order-contract" id="contract-preview" hidden>{{ $order->contract_body }}</pre>
                 </article>
+                @endif
                 <div class="order-file-grid">
                 @foreach ($plans as $file)
                     @php
@@ -605,6 +646,66 @@
             if (window.__designReviewRender) window.__designReviewRender();
         });
         if (localStorage.getItem("forma-lang") === "en") document.getElementById("lang-toggle").click();
+        (function initQuoteSign() {
+            const pad = document.getElementById("quote-pad");
+            const submit = document.getElementById("quote-submit");
+            if (!pad || !submit) return;
+            const pen = pad.getContext("2d");
+            pen.lineWidth = 2;
+            pen.lineCap = "round";
+            pen.strokeStyle = "#3b1f1c";
+            let drawing = false;
+            let signed = false;
+            const pos = (event) => {
+                const box = pad.getBoundingClientRect();
+                return { x: (event.clientX - box.left) * (pad.width / box.width), y: (event.clientY - box.top) * (pad.height / box.height) };
+            };
+            pad.addEventListener("pointerdown", (event) => {
+                drawing = true;
+                signed = true;
+                const point = pos(event);
+                pen.beginPath();
+                pen.moveTo(point.x, point.y);
+            });
+            pad.addEventListener("pointermove", (event) => {
+                if (!drawing) return;
+                const point = pos(event);
+                pen.lineTo(point.x, point.y);
+                pen.stroke();
+            });
+            pad.addEventListener("pointerup", () => { drawing = false; });
+            document.getElementById("quote-clear")?.addEventListener("click", () => {
+                pen.clearRect(0, 0, pad.width, pad.height);
+                signed = false;
+            });
+            submit.addEventListener("click", async () => {
+                const alertBox = document.getElementById("quote-alert");
+                const agreed = document.getElementById("quote-agreed")?.checked;
+                alertBox.hidden = true;
+                if (!agreed || !signed) {
+                    document.getElementById("quote-hint")?.scrollIntoView({ block: "center" });
+                    return;
+                }
+                submit.disabled = true;
+                const body = new FormData();
+                body.append("agreed", "1");
+                body.append("signature", pad.toDataURL("image/png"));
+                const response = await fetch(@json(url(app()->getLocale().'/orders/'.$order->id.'/accept-quote')), {
+                    method: "POST",
+                    headers: { "Accept": "application/json", "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content },
+                    body
+                });
+                const data = await response.json().catch(() => null);
+                if (!data || data.status !== true) {
+                    submit.disabled = false;
+                    alertBox.hidden = false;
+                    alertBox.className = "auth-alert is-error";
+                    alertBox.textContent = (data && data.message) || "تعذر التوقيع.";
+                    return;
+                }
+                location.assign(data.items.next || location.href);
+            });
+        })();
         const preview = document.getElementById("preview-contract");
         const contract = document.getElementById("contract-preview");
         if (preview && contract) {

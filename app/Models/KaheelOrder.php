@@ -10,10 +10,11 @@ class KaheelOrder extends Model
     protected $table = 'kaheel_orders';
 
     protected $fillable = [
-        'number', 'bricks_user_id', 'username', 'customer_name',
+        'number', 'bricks_user_id', 'portal_customer_id', 'username', 'customer_type', 'customer_name',
         'package_code', 'package_name_ar', 'package_name_en',
         'tier_name_ar', 'tier_name_en',
         'compound_id', 'compound_name', 'compound_meta', 'compound_snapshot',
+        'city', 'customer_notes',
         'unit_id', 'unit_no', 'bedrooms_number', 'squar_meters', 'unit_snapshot',
         'price_excl', 'price_incl', 'deposit_percent', 'deposit_amount', 'addons_total', 'alternatives_amount',
         'contract_body', 'signature', 'design_components', 'design_history', 'design_signature', 'design_signed_at', 'supplier_assignments',
@@ -23,6 +24,7 @@ class KaheelOrder extends Model
 
     protected $casts = [
         'bricks_user_id' => 'integer',
+        'portal_customer_id' => 'integer',
         'bedrooms_number' => 'integer',
         'squar_meters' => 'float',
         'compound_snapshot' => 'array',
@@ -38,6 +40,11 @@ class KaheelOrder extends Model
         'design_signed_at' => 'datetime',
         'supplier_assignments' => 'array',
     ];
+
+    public function isIndividual(): bool
+    {
+        return $this->customer_type === 'individual';
+    }
 
     public function billedTotal(): float
     {
@@ -222,6 +229,9 @@ class KaheelOrder extends Model
 
     public function progressStep(): int
     {
+        if (in_array($this->status, ['quote_pending', 'quote_ready'], true)) {
+            return 0;
+        }
         if (in_array($this->payment_status, ['pending', 'rejected', null, ''], true)) {
             return 0;
         }
@@ -239,6 +249,12 @@ class KaheelOrder extends Model
 
     public function statusCopy(): array
     {
+        if ($this->status === 'quote_pending') {
+            return ['ar' => 'بانتظار إسناد الباقة', 'en' => 'Awaiting package assignment'];
+        }
+        if ($this->status === 'quote_ready') {
+            return ['ar' => 'الباقة جاهزة — وقّع العقد', 'en' => 'Quote ready — sign the contract'];
+        }
         if ($this->payment_status === 'pending') {
             return ['ar' => 'بانتظار تأكيد الدفع', 'en' => 'Payment under review'];
         }
@@ -301,6 +317,37 @@ class KaheelOrder extends Model
         }
 
         return self::workflow()[$index + 1] ?? null;
+    }
+
+    public static function contractText(string $packageName, string $unitNo, float $total, float $deposit, string $days, string $lang): string
+    {
+        $totalText = number_format($total, 2, '.', ',');
+        $depositText = number_format($deposit, 2, '.', ',');
+        if ($lang === 'en') {
+            return implode("\n", [
+                'Furnishing services agreement — FORMA BY AZURE',
+                "1. Scope: supply, delivery and installation of the {$packageName} furnishing package for unit {$unitNo}.",
+                "2. Value: {$totalText} SAR including VAT. A deposit of {$depositText} SAR is payable on signature.",
+                '3. Design: the company prepares the design after reviewing the unit plan submitted by the client.',
+                '4. Modifications: any change or upgrade selected by the client is priced separately and added to the final invoice.',
+                '5. Final payment: the remaining balance and all add-ons are paid before production begins.',
+                "6. Delivery: {$days} working days from final payment, excluding Friday and Saturday.",
+                '7. Handover: handover takes place at the unit and is recorded with a signed handover report.',
+                '8. This agreement is stored with the order and cannot be modified after signature.',
+            ]);
+        }
+
+        return implode("\n", [
+            'عقد تقديم خدمات تأثيث — FORMA BY AZURE',
+            "١. نطاق العمل: توريد وتركيب وتسليم باقة التأثيث {$packageName} للوحدة {$unitNo}.",
+            "٢. القيمة: {$totalText} ريال شاملة ضريبة القيمة المضافة، ويُسدَّد عربون قدره {$depositText} ريال عند التوقيع.",
+            '٣. التصميم: تقوم الشركة بإعداد التصميم بعد مراجعة مخطط الوحدة المرفوع من العميل.',
+            '٤. التعديلات: أي تغيير أو بديل يختاره العميل يُسعَّر بشكل منفصل ويُضاف إلى الفاتورة النهائية.',
+            '٥. السداد النهائي: يُسدَّد المتبقي مع قيمة التعديلات قبل بدء التنفيذ والتوريد.',
+            "٦. مدة التسليم: {$days} يوم عمل من تاريخ السداد النهائي، عدا الجمعة والسبت.",
+            '٧. الاستلام: يتم الاستلام في الوحدة ويُوثَّق بمحضر استلام موقّع يُرفق بالطلب.',
+            '٨. يُحفظ هذا العقد ضمن مستندات الطلب ولا يمكن تعديله بعد التوقيع.',
+        ]);
     }
 
     public static function stageCopy(): array
