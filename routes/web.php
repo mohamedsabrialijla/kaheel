@@ -113,13 +113,14 @@ Route::get('/test-signed', function () {
 
     Route::get('/auth/csrf', [App\Http\Controllers\Kaheel\AuthController::class, 'csrf']);
     Route::get('/auth', [App\Http\Controllers\Kaheel\AuthController::class, 'show'])->defaults('screen', 'login');
+    Route::get('/auth/signup', [App\Http\Controllers\Kaheel\AuthController::class, 'show'])->defaults('screen', 'signup');
     Route::get('/auth/code', [App\Http\Controllers\Kaheel\AuthController::class, 'show'])->defaults('screen', 'code');
     Route::get('/auth/forgot', [App\Http\Controllers\Kaheel\AuthController::class, 'show'])->defaults('screen', 'forgot');
     Route::get('/auth/reset', [App\Http\Controllers\Kaheel\AuthController::class, 'show'])->defaults('screen', 'reset');
 
     Route::post('/auth/session', [App\Http\Controllers\Kaheel\AuthController::class, 'login'])->middleware('throttle:8,1');
     Route::post('/auth/code', [App\Http\Controllers\Kaheel\AuthController::class, 'verifyCode'])->middleware('throttle:8,1');
-    Route::post('/auth/signup', [App\Http\Controllers\Kaheel\AuthController::class, 'signup']);
+    Route::post('/auth/signup', [App\Http\Controllers\Kaheel\AuthController::class, 'signup'])->middleware('throttle:8,1');
     Route::post('/auth/sms', [App\Http\Controllers\Kaheel\AuthController::class, 'sendSmsCode'])->middleware('throttle:8,1');
     Route::post('/auth/sms/verify', [App\Http\Controllers\Kaheel\AuthController::class, 'verifySmsLogin'])->middleware('throttle:8,1');
     Route::post('/auth/password/forgot', [App\Http\Controllers\Kaheel\AuthController::class, 'startReset'])->middleware('throttle:8,1');

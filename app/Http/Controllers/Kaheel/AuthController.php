@@ -37,12 +37,15 @@ class AuthController extends Controller
             return redirect(url($locale.'/auth/reset'));
         }
 
+        $purpose = $challenge['purpose'] ?? 'login';
+
         return response()
             ->view('kaheel.auth', [
                 'screen' => $screen,
-                'purpose' => $challenge['purpose'] ?? 'login',
+                'purpose' => $purpose,
                 'mobileHint' => $challenge['mobile_hint'] ?? null,
                 'notice' => $request->session()->pull('kaheel_auth_notice'),
+                'heading' => $this->heading($screen, $purpose),
             ])
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
@@ -165,6 +168,27 @@ class AuthController extends Controller
             ], 200, 'items', '');
         }
 
+        if (($challenge['purpose'] ?? '') === 'signup') {
+            $portal = $this->completeSignup($challenge);
+            if (! $portal) {
+                return mainResponse(false, $isAr ? 'تعذر إنشاء الحساب. أعد المحاولة.' : 'The account could not be created. Try again.', null, 422, 'items', '');
+            }
+            $challenge['customer_type'] = 'individual';
+            $challenge['portal_customer_id'] = $portal->id;
+            $challenge['user'] = [
+                'id' => null,
+                'username' => $portal->email,
+                'display_name' => $portal->name,
+                'name' => $portal->name,
+                'name_ar' => $portal->name_ar,
+                'email' => $portal->email,
+                'mobile_number' => $portal->mobile,
+            ];
+            $challenge['token'] = 'portal:'.$portal->id;
+            $challenge['units'] = [];
+            $challenge['redirect'] = $challenge['redirect'] ?: '/order';
+        }
+
         $user = $challenge['user'] ?? [];
         $request->session()->regenerate();
         $row = $this->openCustomerSession(
@@ -196,9 +220,16 @@ class AuthController extends Controller
             return mainResponse(false, $isAr ? 'أدخل البريد أو اسم المستخدم.' : 'Enter the email or username.', null, 422, 'items', '');
         }
 
+        $email = mb_strtolower($login);
+        $portal = KaheelPortalCustomer::query()
+            ->where('is_active', true)
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->first();
         $known = KaheelCustomerSession::query()
-            ->whereRaw('LOWER(username) = ?', [mb_strtolower($login)])
-            ->orWhereRaw('LOWER(email) = ?', [mb_strtolower($login)])
+            ->where(function ($query) use ($email) {
+                $query->whereRaw('LOWER(username) = ?', [$email])
+                    ->orWhereRaw('LOWER(email) = ?', [$email]);
+            })
             ->latest('id')
             ->first();
 
@@ -207,7 +238,8 @@ class AuthController extends Controller
             'login' => $login,
             'verified' => false,
             'expires_at' => now()->addMinutes(10)->getTimestamp(),
-            'mobile_hint' => $this->mobileHint($known->mobile ?? null),
+            'mobile_hint' => $this->mobileHint($portal->mobile ?? $known->mobile ?? null),
+            'portal_customer_id' => $portal?->id,
         ]);
 
         return mainResponse(true, $isAr ? 'أدخل رمز التحقق المرسل إلى الجوال.' : 'Enter the code sent to the phone.', [
@@ -217,7 +249,53 @@ class AuthController extends Controller
 
     public function signup(Request $request)
     {
-        return $this->closed();
+        $isAr = app()->getLocale() === 'ar';
+        $validator = Validator::make($request->all(), [
+            'name' => 'required|string|min:2|max:120',
+            'email' => 'required|email:filter|max:190',
+            'mobile' => 'required|string|min:8|max:20',
+            'password' => 'required|string|min:8|max:190|confirmed',
+        ], [
+            'name.required' => $isAr ? 'الاسم مطلوب.' : 'The name is required.',
+            'email.required' => $isAr ? 'البريد الإلكتروني مطلوب.' : 'The email is required.',
+            'email.email' => $isAr ? 'البريد الإلكتروني غير صحيح.' : 'The email is invalid.',
+            'mobile.required' => $isAr ? 'رقم الجوال مطلوب.' : 'The mobile number is required.',
+            'password.required' => $isAr ? 'كلمة المرور مطلوبة.' : 'The password is required.',
+            'password.min' => $isAr ? 'كلمة المرور 8 أحرف على الأقل.' : 'The password must be at least 8 characters.',
+            'password.confirmed' => $isAr ? 'كلمتا المرور غير متطابقتين.' : 'The passwords do not match.',
+        ]);
+        if ($validator->fails()) {
+            return mainResponse(false, $validator->errors()->first(), null, 422, 'items', '');
+        }
+
+        $email = mb_strtolower(trim((string) $request->input('email')));
+        $exists = KaheelPortalCustomer::query()->whereRaw('LOWER(email) = ?', [$email])->exists();
+        if ($exists) {
+            return mainResponse(false, $isAr ? 'هذا البريد مسجّل مسبقاً. سجّل الدخول أو استعد كلمة المرور.' : 'This email is already registered. Sign in or reset the password.', null, 422, 'items', '');
+        }
+
+        $mobile = $this->normalizeMobile((string) $request->input('mobile'));
+        $name = trim((string) $request->input('name'));
+        $request->session()->put('kaheel_auth_challenge', [
+            'purpose' => 'signup',
+            'login' => $email,
+            'verified' => false,
+            'expires_at' => now()->addMinutes(10)->getTimestamp(),
+            'mobile_hint' => $this->mobileHint($mobile),
+            'redirect' => $this->safePath((string) $request->input('redirect', '/order')) ? (string) $request->input('redirect', '/order') : '/order',
+            'pkg' => strtoupper((string) $request->input('pkg', '')),
+            'pending' => [
+                'email' => $email,
+                'name' => $name,
+                'name_ar' => $name,
+                'mobile' => $mobile,
+                'password' => Hash::make((string) $request->input('password')),
+            ],
+        ]);
+
+        return mainResponse(true, $isAr ? 'أدخل رمز التحقق لإكمال التسجيل.' : 'Enter the verification code to finish signing up.', [
+            'step' => 'code',
+        ], 200, 'items', '');
     }
 
     public function sendSmsCode(Request $request, SmsService $sms)
@@ -247,6 +325,22 @@ class AuthController extends Controller
         ]);
         if ($validator->fails()) {
             return mainResponse(false, $validator->errors()->first(), null, 422, 'items', '');
+        }
+
+        $portalId = (int) ($challenge['portal_customer_id'] ?? 0);
+        if ($portalId > 0) {
+            $portal = KaheelPortalCustomer::query()->where('id', $portalId)->where('is_active', true)->first();
+            if (! $portal) {
+                return mainResponse(false, $isAr ? 'الحساب غير موجود.' : 'The account was not found.', null, 422, 'items', '');
+            }
+            $portal->password = Hash::make((string) $request->input('password'));
+            $portal->save();
+            $request->session()->forget('kaheel_auth_challenge');
+            $request->session()->flash('kaheel_auth_notice', $isAr ? 'تم تغيير كلمة المرور. سجّل الدخول بالجديدة.' : 'The password was changed. Sign in with the new one.');
+
+            return mainResponse(true, $isAr ? 'تم تغيير كلمة المرور.' : 'The password was changed.', [
+                'step' => 'login',
+            ], 200, 'items', '');
         }
 
         $result = $bricks->changePassword((string) $challenge['login'], (string) $request->input('password'));
@@ -457,6 +551,86 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/'.app()->getLocale());
+    }
+
+    protected function completeSignup(array $challenge): ?KaheelPortalCustomer
+    {
+        $pending = $challenge['pending'] ?? [];
+        $email = mb_strtolower(trim((string) ($pending['email'] ?? '')));
+        $password = (string) ($pending['password'] ?? '');
+        $name = trim((string) ($pending['name'] ?? ''));
+        if ($email === '' || $password === '' || $name === '') {
+            return null;
+        }
+        if (KaheelPortalCustomer::query()->whereRaw('LOWER(email) = ?', [$email])->exists()) {
+            return null;
+        }
+
+        return KaheelPortalCustomer::query()->create([
+            'email' => $email,
+            'password' => $password,
+            'name' => $name,
+            'name_ar' => trim((string) ($pending['name_ar'] ?? '')) ?: $name,
+            'customer_type' => 'individual',
+            'mobile' => $pending['mobile'] ?? null,
+            'is_active' => true,
+        ]);
+    }
+
+    protected function heading(string $screen, string $purpose): array
+    {
+        if ($screen === 'code') {
+            if ($purpose === 'reset') {
+                return [
+                    'title_ar' => 'رمز التحقق',
+                    'title_en' => 'Verification code',
+                    'lead_ar' => 'أدخل الرمز المرسل إلى جوالك لإعادة تعيين كلمة المرور.',
+                    'lead_en' => 'Enter the code sent to your phone to reset the password.',
+                ];
+            }
+            if ($purpose === 'signup') {
+                return [
+                    'title_ar' => 'رمز التحقق',
+                    'title_en' => 'Verification code',
+                    'lead_ar' => 'أدخل الرمز المرسل إلى جوالك لإكمال إنشاء الحساب.',
+                    'lead_en' => 'Enter the code sent to your phone to finish creating the account.',
+                ];
+            }
+
+            return [
+                'title_ar' => 'رمز التحقق',
+                'title_en' => 'Verification code',
+                'lead_ar' => 'أدخل الرمز المرسل إلى جوالك لإكمال الدخول.',
+                'lead_en' => 'Enter the code sent to your phone to finish signing in.',
+            ];
+        }
+
+        return match ($screen) {
+            'signup' => [
+                'title_ar' => 'إنشاء حساب جديد',
+                'title_en' => 'Create an account',
+                'lead_ar' => 'للعملاء من خارج الحبيب. بعد التسجيل يظهر رمز من 4 أرقام ثم تدخل.',
+                'lead_en' => 'For customers outside Al Habib. After signup a 4-digit code appears, then you enter.',
+            ],
+            'forgot' => [
+                'title_ar' => 'نسيت كلمة المرور',
+                'title_en' => 'Forgot password',
+                'lead_ar' => 'أدخل البريد أو اسم المستخدم لإرسال الرمز إلى الجوال.',
+                'lead_en' => 'Enter the email or username to send the code to the phone.',
+            ],
+            'reset' => [
+                'title_ar' => 'كلمة مرور جديدة',
+                'title_en' => 'New password',
+                'lead_ar' => 'اختر كلمة المرور الجديدة لحسابك.',
+                'lead_en' => 'Choose a new password for your account.',
+            ],
+            default => [
+                'title_ar' => 'الدخول إلى حسابك',
+                'title_en' => 'Access your account',
+                'lead_ar' => 'سجّل الدخول لإكمال طلبك',
+                'lead_en' => 'Sign in to continue your order',
+            ],
+        };
     }
 
     protected function safePath(string $path): bool

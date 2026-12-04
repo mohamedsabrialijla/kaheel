@@ -21,8 +21,8 @@
     @include('kaheel.partials.public-header')
 
     <main class="auth-page">
-        <h1 class="auth-title" data-ar="{{ $screen === 'code' ? 'رمز التحقق' : ($screen === 'forgot' ? 'نسيت كلمة المرور' : ($screen === 'reset' ? 'كلمة مرور جديدة' : 'الدخول إلى حسابك')) }}" data-en="{{ $screen === 'code' ? 'Verification code' : ($screen === 'forgot' ? 'Forgot password' : ($screen === 'reset' ? 'New password' : 'Access your account')) }}">{{ $screen === 'code' ? 'رمز التحقق' : ($screen === 'forgot' ? 'نسيت كلمة المرور' : ($screen === 'reset' ? 'كلمة مرور جديدة' : 'الدخول إلى حسابك')) }}</h1>
-        <p class="auth-lead" id="auth-lead" data-ar="{{ $screen === 'code' ? ($purpose === 'reset' ? 'أدخل الرمز المرسل إلى جوالك لإعادة تعيين كلمة المرور.' : 'أدخل الرمز المرسل إلى جوالك لإكمال الدخول.') : ($screen === 'forgot' ? 'أدخل البريد أو اسم المستخدم لإرسال الرمز إلى الجوال.' : ($screen === 'reset' ? 'اختر كلمة المرور الجديدة لحسابك.' : 'سجّل الدخول لإكمال طلبك')) }}" data-en="{{ $screen === 'code' ? ($purpose === 'reset' ? 'Enter the code sent to your phone to reset the password.' : 'Enter the code sent to your phone to finish signing in.') : ($screen === 'forgot' ? 'Enter the email or username to send the code to the phone.' : ($screen === 'reset' ? 'Choose a new password for your account.' : 'Sign in to continue your order')) }}">{{ $screen === 'code' ? ($purpose === 'reset' ? 'أدخل الرمز المرسل إلى جوالك لإعادة تعيين كلمة المرور.' : 'أدخل الرمز المرسل إلى جوالك لإكمال الدخول.') : ($screen === 'forgot' ? 'أدخل البريد أو اسم المستخدم لإرسال الرمز إلى الجوال.' : ($screen === 'reset' ? 'اختر كلمة المرور الجديدة لحسابك.' : 'سجّل الدخول لإكمال طلبك')) }}</p>
+        <h1 class="auth-title" data-ar="{{ $heading['title_ar'] }}" data-en="{{ $heading['title_en'] }}">{{ $heading['title_ar'] }}</h1>
+        <p class="auth-lead" id="auth-lead" data-ar="{{ $heading['lead_ar'] }}" data-en="{{ $heading['lead_en'] }}">{{ $heading['lead_ar'] }}</p>
 
         @if ($pkg !== '')
             <div class="auth-package">
@@ -52,6 +52,38 @@
                         </span>
                     </button>
                     <a class="auth-text-btn" href="{{ url(app()->getLocale().'/auth/forgot') }}" data-ar="نسيت كلمة المرور؟" data-en="Forgot password?">نسيت كلمة المرور؟</a>
+                    <a class="auth-text-btn" href="{{ url(app()->getLocale().'/auth/signup') }}" data-ar="إنشاء حساب جديد" data-en="Create an account">إنشاء حساب جديد</a>
+                </form>
+            @elseif ($screen === 'signup')
+                <form class="auth-form" id="signup-form">
+                    <div class="auth-field">
+                        <label for="name" data-ar="الاسم" data-en="Name">الاسم</label>
+                        <input id="name" type="text" maxlength="120" autocomplete="name">
+                    </div>
+                    <div class="auth-field">
+                        <label for="email" data-ar="البريد الإلكتروني" data-en="Email">البريد الإلكتروني</label>
+                        <input id="email" type="email" maxlength="190" dir="ltr" autocomplete="email">
+                    </div>
+                    <div class="auth-field">
+                        <label for="mobile" data-ar="رقم الجوال" data-en="Mobile number">رقم الجوال</label>
+                        <input id="mobile" type="tel" maxlength="20" dir="ltr" autocomplete="tel">
+                    </div>
+                    <div class="auth-field">
+                        <label for="password" data-ar="كلمة المرور" data-en="Password">كلمة المرور</label>
+                        <input id="password" type="password" dir="ltr" autocomplete="new-password">
+                    </div>
+                    <div class="auth-field">
+                        <label for="password_confirmation" data-ar="تأكيد كلمة المرور" data-en="Confirm password">تأكيد كلمة المرور</label>
+                        <input id="password_confirmation" type="password" dir="ltr" autocomplete="new-password">
+                    </div>
+                    <button class="btn btn-lg btn-primary auth-submit" type="submit" id="signup-submit">
+                        <span class="auth-submit-label" data-ar="إنشاء الحساب" data-en="Create account">إنشاء الحساب</span>
+                        <span class="auth-submit-wait" hidden>
+                            <span class="auth-spinner" aria-hidden="true"></span>
+                            <span data-ar="جارٍ التسجيل…" data-en="Creating account…">جارٍ التسجيل…</span>
+                        </span>
+                    </button>
+                    <a class="auth-text-btn" href="{{ url(app()->getLocale().'/auth') }}" data-ar="عندك حساب؟ دخول" data-en="Already have an account? Sign in">عندك حساب؟ دخول</a>
                 </form>
             @elseif ($screen === 'code')
                 <form class="auth-form" id="code-form">
@@ -79,7 +111,7 @@
                     <button class="btn btn-lg btn-primary auth-submit" type="submit" id="forgot-submit" data-ar="إرسال الرمز" data-en="Send code">إرسال الرمز</button>
                     <a class="auth-text-btn" href="{{ url(app()->getLocale().'/auth') }}" data-ar="العودة لتسجيل الدخول" data-en="Back to sign in">العودة لتسجيل الدخول</a>
                 </form>
-            @else
+            @elseif ($screen === 'reset')
                 <form class="auth-form" id="reset-form">
                     <div class="auth-field">
                         <label for="password" data-ar="كلمة المرور الجديدة" data-en="New password">كلمة المرور الجديدة</label>
@@ -107,6 +139,7 @@
             ar: {
                 required: "البريد أو اسم المستخدم وكلمة المرور مطلوبان",
                 forgotRequired: "أدخل البريد أو اسم المستخدم",
+                signupRequired: "أكمل الاسم والبريد والجوال وكلمة المرور",
                 codeRequired: "أدخل رمز التحقق",
                 resetRequired: "أدخل كلمة المرور وتأكيدها",
                 failed: "تعذر إكمال الطلب",
@@ -115,6 +148,7 @@
             en: {
                 required: "Email or username and password are required",
                 forgotRequired: "Enter the email or username",
+                signupRequired: "Complete name, email, mobile, and password",
                 codeRequired: "Enter the verification code",
                 resetRequired: "Enter the password and its confirmation",
                 failed: "The request could not be completed",
@@ -195,6 +229,7 @@
         });
 
         const passwordForm = document.getElementById("password-form");
+        const signupForm = document.getElementById("signup-form");
         const codeForm = document.getElementById("code-form");
         const forgotForm = document.getElementById("forgot-form");
         const resetForm = document.getElementById("reset-form");
@@ -214,6 +249,43 @@
             submit.querySelector(".auth-submit-label").hidden = true;
             submit.querySelector(".auth-submit-wait").hidden = false;
             const data = await post("/auth/session", { login, password, redirect: authConfig.redirect, pkg: authConfig.pkg });
+            if (!data || data.status !== true || !data.items || data.items.step !== "code") {
+                submit.disabled = false;
+                submit.removeAttribute("aria-busy");
+                submit.querySelector(".auth-submit-label").hidden = false;
+                submit.querySelector(".auth-submit-wait").hidden = true;
+                showAlert((data && data.message) || text("failed"), "error");
+                return;
+            }
+            location.assign("/" + authConfig.locale + "/auth/code");
+        });
+
+        if (signupForm) signupForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            clearAlert();
+            const name = document.getElementById("name").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const mobile = document.getElementById("mobile").value.trim();
+            const password = document.getElementById("password").value;
+            const passwordConfirmation = document.getElementById("password_confirmation").value;
+            if (!name || !email || !mobile || !password || !passwordConfirmation) {
+                showAlert(text("signupRequired"), "error");
+                return;
+            }
+            const submit = document.getElementById("signup-submit");
+            submit.disabled = true;
+            submit.setAttribute("aria-busy", "true");
+            submit.querySelector(".auth-submit-label").hidden = true;
+            submit.querySelector(".auth-submit-wait").hidden = false;
+            const data = await post("/auth/signup", {
+                name,
+                email,
+                mobile,
+                password,
+                password_confirmation: passwordConfirmation,
+                redirect: authConfig.redirect || "/order",
+                pkg: authConfig.pkg
+            });
             if (!data || data.status !== true || !data.items || data.items.step !== "code") {
                 submit.disabled = false;
                 submit.removeAttribute("aria-busy");
